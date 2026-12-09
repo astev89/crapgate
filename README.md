@@ -2,19 +2,23 @@
 
 A CI gate for Go that fails when a function is both complex and poorly tested.
 
-It scores every function, method and closure with the CRAP formula from Savoia and Evans (2007):
+It scores every function, method and closure in non-test, non-generated files with the CRAP formula from Savoia and Evans (2007):
 
 ```
 CRAP = complexity^2 x (1 - coverage)^3 + complexity
 ```
 
-Complexity follows gocyclo's rules. Coverage is the statement coverage from `go test -coverprofile`. A function fails when its score is above 30, the threshold the authors proposed. At 30, a function of complexity 5 passes untested, complexity 10 needs about 42% coverage, and anything above 30 fails however well it is tested.
+Complexity follows gocyclo's rules, except that each closure is scored on its own rather than counted toward the function around it. Coverage is the statement coverage from `go test -coverprofile`. A function fails when its score is above 30, the threshold the authors proposed. At 30, a function of complexity 5 passes untested, complexity 10 needs about 42% coverage, and anything above 30 fails however well it is tested.
 
 ## Install
+
+crapgate needs Go 1.26 or newer.
 
 ```sh
 go install github.com/astev89/crapgate@latest
 ```
+
+The binary lands in `$(go env GOPATH)/bin`, which must be on `PATH`. While this repository is private, also set `GOPRIVATE=github.com/astev89/*` and make sure git can authenticate to GitHub.
 
 ## Usage
 
@@ -48,7 +52,7 @@ On an existing codebase, record today's failures once and commit the file:
 crapgate -write-baseline -baseline crap-baseline.json
 ```
 
-After that, `crapgate -baseline crap-baseline.json` lets each recorded function stay at or below its recorded score, and fails new functions above 30 and recorded functions that get worse. Baseline keys are the import path plus the function name, so moving a function between files of the same package keeps its entry.
+After that, `crapgate -baseline crap-baseline.json` lets each recorded function stay at or below its recorded score (within 0.05), and fails new functions above 30 and recorded functions that get worse. If the baseline file does not exist, nothing is exempt. Baseline keys are the import path plus the function name, so moving a function between files of the same package keeps its entry. `init` and `func _`, and their closures, have no unique name and cannot be baselined.
 
 On pull requests, also check only the functions the branch touched:
 
@@ -56,7 +60,7 @@ On pull requests, also check only the functions the branch touched:
 crapgate -changed-since origin/main
 ```
 
-A function counts as changed when any of its lines changed between the merge base and HEAD. The checkout needs full history (`fetch-depth: 0` on GitHub Actions).
+A function counts as changed when any of its lines changed between the merge base and HEAD. A file moved to another package, or renamed between test and non-test, counts as wholly changed. Without `-baseline`, every touched function must meet the threshold, including legacy ones; add `-baseline crap-baseline.json` to keep recorded functions exempt. The checkout needs full history (`fetch-depth: 0` on GitHub Actions).
 
 ### Branch coverage with gobco (optional)
 
@@ -69,21 +73,21 @@ scripts/branch-coverage.sh branch-coverage
 crapgate -branches branch-coverage
 ```
 
-Coverage then becomes the lower of statement and branch coverage. gobco runs the tests again and is several times slower than `go test`, and it only instruments the default build, so the script refuses builds that need tags.
+Coverage then becomes the lower of statement and branch coverage. The script deletes its output directory before each run, so give it a directory used for nothing else. gobco runs the tests again and is several times slower than `go test`. It only instruments the default build, so the script refuses tags set through `GOFLAGS`; skip branch mode for builds that need tags.
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
-| 0 | every checked function passes |
+| 0 | every checked function passes, or `-write-baseline` or `-h` ran |
 | 1 | at least one function fails |
-| 2 | the measurement is missing, incomplete or stale, so nothing was judged |
+| 2 | the measurement is missing, incomplete or stale, or the flags or files given are invalid, so nothing was judged |
 
 Exit 2 covers, among other things: no profile, a source file newer than the profile, a file with code missing from the profile (often because its package's tests failed), a profile from different build tags, a function with conditions but no branch data in `-branches` mode, and uncommitted edits to a changed file in `-changed-since` mode.
 
 ## CI
 
-GitHub Actions, gating every push against the baseline and pull requests on changed code:
+GitHub Actions, gating every push against the baseline and pull requests on changed code. The Go that `setup-go` installs must be 1.26 or newer to build crapgate.
 
 ```yaml
 - uses: actions/checkout@v7
