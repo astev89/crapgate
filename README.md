@@ -52,6 +52,8 @@ On an existing codebase, record today's failures once and commit the file:
 crapgate -write-baseline -baseline crap-baseline.json
 ```
 
+It overwrites the file with what the current run selects, so write it from a full run, not with `-changed-since` or a narrower package list.
+
 After that, `crapgate -baseline crap-baseline.json` lets each recorded function stay at or below its recorded score (within 0.05), and fails new functions above 30 and recorded functions that get worse. If the baseline file does not exist, nothing is exempt. Baseline keys are the import path plus the function name, so moving a function between files of the same package keeps its entry. `init` and `func _`, and their closures, have no unique name and cannot be baselined.
 
 On pull requests, also check only the functions the branch touched:
@@ -60,7 +62,7 @@ On pull requests, also check only the functions the branch touched:
 crapgate -changed-since origin/main
 ```
 
-A function counts as changed when any of its lines changed between the merge base and HEAD. A file moved to another package, renamed between test and non-test, or with a changed `//go:build` line counts as wholly changed. The freshness checks still cover every file in scope, so stale coverage anywhere exits 2. Without `-baseline`, every touched function must meet the threshold, including legacy ones; add `-baseline crap-baseline.json` to keep recorded functions exempt. The checkout needs full history (`fetch-depth: 0` on GitHub Actions).
+A function counts as changed when any of its lines changed between the merge base and HEAD. A file moved to another package, renamed between test and non-test, or with a changed `//go:build` or `// +build` line counts as wholly changed. The freshness checks still cover every file in scope, so stale coverage anywhere exits 2. Without `-baseline`, every touched function must meet the threshold, including legacy ones; add `-baseline crap-baseline.json` to keep recorded functions exempt. The checkout needs full history (`fetch-depth: 0` on GitHub Actions).
 
 ### Branch coverage with gobco (optional)
 
