@@ -1,0 +1,5 @@
+testdata/crap-demo/
+/crapgate
+coverage.out
+branch-coverage/
+/crapgate.exe
