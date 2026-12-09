@@ -18,7 +18,7 @@ crapgate needs Go 1.26 or newer.
 go install github.com/astev89/crapgate@latest
 ```
 
-The binary lands in `$(go env GOPATH)/bin`, which must be on `PATH`. While this repository is private, also set `GOPRIVATE=github.com/astev89/*` and make sure git can authenticate to GitHub.
+The binary lands in `$(go env GOBIN)`, or `$(go env GOPATH)/bin` when that is empty, which must be on `PATH`. While this repository is private, also set `GOPRIVATE=github.com/astev89/*` and make sure git can authenticate to GitHub.
 
 ## Usage
 
@@ -38,7 +38,7 @@ Flags:
 | `-coverprofile` | coverage profile to read (default `coverage.out`) |
 | `-threshold` | fail above this score (default 30) |
 | `-baseline` | JSON file of functions allowed at or below their recorded score |
-| `-write-baseline` | record every function above the threshold in `-baseline`, then exit 0 |
+| `-write-baseline` | record every function above the threshold in `-baseline`, then exit 0 (except `init` and `func _`, which cannot be baselined) |
 | `-changed-since` | only check functions whose lines changed since the merge base with this git ref |
 | `-branches` | gobco `-stats` file or directory (repeatable); uses the lower of statement and branch coverage |
 | `-tags` | build tags the tests ran with, comma separated |
@@ -60,7 +60,7 @@ On pull requests, also check only the functions the branch touched:
 crapgate -changed-since origin/main
 ```
 
-A function counts as changed when any of its lines changed between the merge base and HEAD. A file moved to another package, or renamed between test and non-test, counts as wholly changed. Without `-baseline`, every touched function must meet the threshold, including legacy ones; add `-baseline crap-baseline.json` to keep recorded functions exempt. The checkout needs full history (`fetch-depth: 0` on GitHub Actions).
+A function counts as changed when any of its lines changed between the merge base and HEAD. A file moved to another package, renamed between test and non-test, or with a changed `//go:build` line counts as wholly changed. The freshness checks still cover every file in scope, so stale coverage anywhere exits 2. Without `-baseline`, every touched function must meet the threshold, including legacy ones; add `-baseline crap-baseline.json` to keep recorded functions exempt. The checkout needs full history (`fetch-depth: 0` on GitHub Actions).
 
 ### Branch coverage with gobco (optional)
 
@@ -79,7 +79,7 @@ Coverage then becomes the lower of statement and branch coverage. The script del
 
 | Code | Meaning |
 |---|---|
-| 0 | every checked function passes, or `-write-baseline` or `-h` ran |
+| 0 | every checked function passes, `-write-baseline` wrote the file, or `-h` ran |
 | 1 | at least one function fails |
 | 2 | the measurement is missing, incomplete or stale, or the flags or files given are invalid, so nothing was judged |
 
@@ -87,7 +87,7 @@ Exit 2 covers, among other things: no profile, a source file newer than the prof
 
 ## CI
 
-GitHub Actions, gating every push against the baseline and pull requests on changed code. The Go that `setup-go` installs must be 1.26 or newer to build crapgate.
+GitHub Actions, gating every push against the baseline and pull requests on changed code. The Go that `setup-go` installs must be 1.26 or newer to build crapgate. While this repository is private, the default `GITHUB_TOKEN` of another repository cannot read it, so the install step also needs `GOPRIVATE` and a token with read access to crapgate.
 
 ```yaml
 - uses: actions/checkout@v7
